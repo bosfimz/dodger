@@ -254,10 +254,7 @@ function readByte(cursor: IRead): number | undefined {
 function readCount(cursor: IRead): number | undefined {
 	const low = readByte(cursor)
 	const high = readByte(cursor)
-	if (low === undefined || high === undefined) {
-		return undefined
-	}
-	return low | (high << 8)
+	return low === undefined || high === undefined ? undefined : low | (high << 8)
 }
 
 function readText(cursor: IRead): string | undefined {

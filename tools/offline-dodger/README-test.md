@@ -6,7 +6,7 @@ read live data, emit movement commands, or participate in the Octarine build.
 
 From the project directory, with locally installed Node.js (v22 verified):
 
-```powershell
+```text
 node --test tools/offline-dodger/geometry.test.cjs
 ```
 

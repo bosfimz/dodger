@@ -22,19 +22,16 @@ function isNode(handle: MenuSDK.AnyHandle): handle is MenuSDK.Node {
 }
 
 function dodges(node: MenuSDK.Node, depth: number): boolean {
-	return node.entries.some(row => {
-		if (isNode(row)) {
-			return depth > 0 && dodges(row, depth - 1)
-		}
-		return (
-			row.entry.kind === "toggle" &&
-			DODGE.test(row.InternalName) &&
-			!TELLS.test(row.InternalName) &&
-			(row as MenuSDK.Toggle).value &&
-			// Off with its page or its card, it does nothing.
-			!MenuSDK.IsEntryInert(row.entry)
-		)
-	})
+	return node.entries.some(row =>
+		isNode(row)
+			? depth > 0 && dodges(row, depth - 1)
+			: row.entry.kind === "toggle" &&
+				DODGE.test(row.InternalName) &&
+				!TELLS.test(row.InternalName) &&
+				(row as MenuSDK.Toggle).value &&
+				// Off with its page or its card, it does nothing.
+				!MenuSDK.IsEntryInert(row.entry)
+	)
 }
 
 /** The page of a script that plays `hero` and dodges for him now. */

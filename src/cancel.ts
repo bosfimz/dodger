@@ -115,15 +115,12 @@ function accept(
 	enemy: Hero,
 	itemChannel: boolean
 ): Ability | undefined {
-	if (
-		ability !== undefined &&
+	return ability !== undefined &&
 		breaksChannel(ability, itemChannel) &&
 		usable(hero, ability) &&
 		inReach(hero, ability, enemy)
-	) {
-		return ability
-	}
-	return undefined
+		? ability
+		: undefined
 }
 
 /** The ability `enemy` is channeling now, if it is a spell or an item. */
