@@ -1,10 +1,14 @@
 {
 	"name": "dodger",
-	"version": "1.0.5",
+	"version": "1.0.6",
 	"description": "Замена обычному доджеру",
 	"author": "bossfimoz",
 	"license": "GPL-3.0-or-later",
 	"private": true,
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/bosfimz/dodger.git"
+	},
 	"type": "module",
 	"main": "src/index.ts",
 	"scripts": {
