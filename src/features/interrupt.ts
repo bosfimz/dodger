@@ -1,10 +1,36 @@
-import { pickCancel } from "../cancel"
+import { channeling, pickCancel } from "../cancel"
 import { Settings, State } from "../menu"
 import { Owner } from "../orders"
 import { IsDodging } from "./dodger"
 
 const friends: Hero[] = []
 let nextTry = -Infinity
+/**
+ * Channels worth stopping as soon as a stun or a root can reach the caster.
+ * A TP does not hit anyone, and Black Hole is still worth cutting from outside the pit.
+ */
+const IMPORTANT = new Set([
+	"enigma_black_hole",
+	"crystal_maiden_freezing_field",
+	"dawnbreaker_solar_guardian",
+	"item_tpscroll",
+	"item_travel_boots",
+	"item_travel_boots_2",
+	"witch_doctor_death_ward",
+	"sandking_epicenter",
+	"warlock_upheaval",
+	"bane_fiends_grip",
+	"shadow_shaman_shackles",
+	"pugna_life_drain",
+	"phoenix_supernova",
+	"tinker_rearm",
+	"furion_teleportation",
+	"keeper_of_the_light_illuminate",
+	"elder_titan_earth_splitter",
+	"snapfire_mortimer_kisses",
+	"drow_ranger_multishot",
+	"windrunner_powershot"
+])
 
 function fillFriends(hero: Hero): void {
 	friends.length = 0
@@ -24,12 +50,18 @@ function fillFriends(hero: Hero): void {
 	}
 }
 
-function channelOf(enemy: Hero): Ability | undefined {
+function abilityNamed(enemy: Hero, name: string): Ability | undefined {
 	const spells = enemy.Spells
 	for (let i = 0; i < spells.length; i++) {
 		const ability = spells[i]
-		if (ability !== undefined && ability.IsChanneling && !ability.IsItem) {
+		if (ability !== undefined && ability.Name === name) {
 			return ability
+		}
+	}
+	const items = enemy.Items
+	for (let i = 0; i < items.length; i++) {
+		if (items[i].Name === name) {
+			return items[i]
 		}
 	}
 	return undefined
@@ -120,15 +152,22 @@ EventsSDK.on("PostDataUpdate", delta => {
 		) {
 			continue
 		}
-		const channel = channelOf(enemy)
-		if (
-			channel === undefined ||
-			!enemy.CastBreaksChannel ||
-			!hitsSide(enemy, channel)
-		) {
+		const channel = channeling(enemy)
+		const shardMaiden = enemy.HasBuffByName("modifier_crystal_maiden_freezing_field")
+		const name = channel?.name ?? (shardMaiden ? "crystal_maiden_freezing_field" : "")
+		const itemChannel = channel?.item ?? false
+		if (name === "") {
 			continue
 		}
-		if (tryCast(hero, enemy, channel.IsItem)) {
+		const important = IMPORTANT.has(name)
+		if (!important && channel !== undefined && !enemy.CastBreaksChannel) {
+			continue
+		}
+		const ability = important ? undefined : abilityNamed(enemy, name)
+		if (!important && (ability === undefined || !hitsSide(enemy, ability))) {
+			continue
+		}
+		if (tryCast(hero, enemy, itemChannel)) {
 			nextTry = now + 0.4
 			return
 		}

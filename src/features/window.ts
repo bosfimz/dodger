@@ -5,11 +5,9 @@ import { RivalName } from "../rivals"
 import {
 	HasOwnRules,
 	IsAllowed,
-	IsAllySaved,
 	IsThreatOn,
 	ResetChoices,
 	SetAllowed,
-	SetAlly,
 	SetDodge,
 	SetOrder,
 	SetThreats,
@@ -19,8 +17,7 @@ import {
 const enum ETile {
 	Dodge,
 	Threat,
-	Hero,
-	Ally
+	Hero
 }
 
 /** A tile of the window; its place is in dp from the window's corner. */
@@ -61,6 +58,8 @@ const CORNER = 5
 const CLOSE = 22
 const DRAG_START = 5
 const REBUILD_MS = 500
+/** The window stays on screen. The rest of the icons are reached with the wheel. */
+const VIEW_MAX = 640
 /** The walk's picture, a white glyph on a plate, and the space it keeps to the tile's edge. */
 const CURSOR = `${__OCT_PACKAGE_ROOT__}/scripts_files/images/cursor.svg`
 const CURSOR_INSET = 6
@@ -74,7 +73,6 @@ panel.Dockable = false
 panel.SetupHint = false
 
 const toggle = new MenuSDK.CHudSwitch()
-const cancelSwitch = new MenuSDK.CHudSwitch()
 const at = new Vector2()
 const size = new Vector2()
 const corner = new Vector2()
@@ -89,8 +87,7 @@ let tiles: ITile[] = []
 let labels: ILabel[] = []
 let bands: IBand[] = []
 let height = HEADER
-/** Top of the cancel-casts row, in dp from the window corner. */
-let cancelY = HEADER + 4
+let scroll = 0
 let dodgesEnd = 0
 let builtAt = -Infinity
 let builtVersion = -1
@@ -171,66 +168,18 @@ function heroRow(hero: string, names: readonly string[], y: number): number {
 		W: PORTRAIT,
 		H: PORTRAIT
 	})
-	const left = PAD + PORTRAIT + GAP * 2
-	let x = left
-	let top = y
+	let x = PAD
+	let top = y + PORTRAIT + GAP
 	for (const name of names) {
-		if (x + SPELL > WIDTH - PAD) {
-			x = left
+		const width = widthOf(name)
+		if (x + width > WIDTH - PAD) {
+			x = PAD
 			top += SPELL + GAP
 		}
 		place(ETile.Threat, name, x, top)
-		x += SPELL + GAP
+		x += width + GAP
 	}
-	return Math.max(PORTRAIT, top - y + SPELL) + GAP
-}
-
-function alliedHeroes(hero: Nullable<Hero>): string[] {
-	if (hero === undefined) {
-		return []
-	}
-	const names: string[] = []
-	const seen = new Set<string>()
-	const heroes = EntityManager.GetEntitiesByClass(Hero)
-	for (let i = 0, end = heroes.length; i < end; i++) {
-		const ally = heroes[i]
-		if (
-			ally === hero ||
-			!ally.IsAlive ||
-			ally.IsIllusion ||
-			ally.IsClone ||
-			ally.IsEnemy(hero) ||
-			seen.has(ally.Name)
-		) {
-			continue
-		}
-		seen.add(ally.Name)
-		names.push(ally.Name)
-	}
-	return names
-}
-
-function allyRow(names: readonly string[], y: number): number {
-	let x = PAD
-	let top = y
-	for (let i = 0; i < names.length; i++) {
-		if (x + PORTRAIT > WIDTH - PAD) {
-			x = PAD
-			top += PORTRAIT + GAP
-		}
-		tiles.push({
-			Kind: ETile.Ally,
-			Name: names[i],
-			Names: [names[i]],
-			Picture: ImageData.GetHeroTexture(names[i], true),
-			X: x,
-			Y: top,
-			W: PORTRAIT,
-			H: PORTRAIT
-		})
-		x += PORTRAIT + GAP
-	}
-	return top - y + PORTRAIT + GAP
+	return top + SPELL + GAP - y
 }
 
 function label(text: string, y: number, heading: boolean): number {
@@ -251,8 +200,6 @@ function build(): void {
 	bands = []
 	const hero = LocalPlayer?.Hero
 	let y = HEADER + 4
-	cancelY = y
-	y += LABEL + 4
 	const rival = RivalName()
 	if (rival !== "") {
 		y += label(`${t("Dodges instead of this one")}: ${rival}`, y, false)
@@ -268,15 +215,6 @@ function build(): void {
 	dodgesEnd = y + 2
 	band(dodgesFrom, dodgesEnd)
 	y = dodgesEnd + 8
-	const allies = alliedHeroes(hero)
-	const alliesFrom = y
-	y += label("Allies to save", y, true)
-	y +=
-		allies.length === 0
-			? label("No allies in this match yet", y, false)
-			: allyRow(allies, y)
-	band(alliesFrom, y)
-	y += 8
 	const enemies = hero === undefined ? [] : EnemyThreats(hero)
 	const enemiesFrom = y
 	y += label("Enemy abilities", y, true)
@@ -309,8 +247,32 @@ function build(): void {
 		band(from, y)
 	}
 	height = y + FOOTER
+	scroll = Math.min(scroll, maxScroll())
 	builtAt = hrtime()
 	builtVersion = StoreVersion
+}
+
+/** How tall the window is allowed to be, in dp. Taller lists scroll. */
+function viewOf(): number {
+	const screen = Source2SDK.Renderer.WindowSize.y / Math.max(scale, 0.01)
+	return Math.min(height, VIEW_MAX, screen * 0.75)
+}
+
+function maxScroll(): number {
+	return Math.max(0, height - viewOf())
+}
+
+/** Where a content row is drawn. The header and the hint stay put. */
+function shownY(y: number): number {
+	return y >= HEADER && y < height - FOOTER ? y - scroll : y
+}
+
+function rowVisible(y: number, h: number): boolean {
+	if (y < HEADER) {
+		return true
+	}
+	const top = shownY(y)
+	return top + h > HEADER && top < viewOf() - FOOTER
 }
 
 function isOn(tile: ITile): boolean {
@@ -321,8 +283,6 @@ function isOn(tile: ITile): boolean {
 				: IsDodgeOn(tile.Name) && IsAllowed(picked, tile.Name)
 		case ETile.Hero:
 			return tile.Names.some(IsThreatOn)
-		case ETile.Ally:
-			return IsAllySaved(tile.Name)
 		default:
 			return IsThreatOn(tile.Name)
 	}
@@ -330,9 +290,15 @@ function isOn(tile: ITile): boolean {
 
 /** Whether the cursor is over the box given in dp from the window's corner. */
 function hovers(x: number, y: number, w: number, h: number): boolean {
+	if (!rowVisible(y, h)) {
+		return false
+	}
 	const cursor = InputManager.CursorOnScreen
 	const left = (cursor.x - corner.x) / scale
-	const top = (cursor.y - corner.y) / scale
+	let top = (cursor.y - corner.y) / scale
+	if (y >= HEADER && y < height - FOOTER) {
+		top += scroll
+	}
 	return left >= x && left < x + w && top >= y && top < y + h
 }
 
@@ -423,18 +389,9 @@ function readable(name: string): string {
 	return text
 }
 
-function overCancel(): boolean {
-	return hovers(0, cancelY, WIDTH, LABEL)
-}
-
 function hint(tile: Nullable<ITile>): string {
-	if (tile === undefined && overCancel()) {
-		return "Cancel enemy channels"
-	}
 	let action = "Point at an icon to see what it does"
-	if (tile?.Kind === ETile.Ally) {
-		action = "Click: save this ally or leave them"
-	} else if (picked !== undefined) {
+	if (picked !== undefined) {
 		action = "Click: allow or forbid. Right click: back"
 	} else {
 		switch (tile?.Kind) {
@@ -495,26 +452,6 @@ function drawHeader(): void {
 		MenuSDK.hudAlpha()
 	)
 	MenuSDK.HudCard.Separator(corner.x, corner.y + HEADER * scale, WIDTH * scale)
-	const rowMiddle = corner.y + (cancelY + LABEL / 2) * scale
-	MenuSDK.HudText.Left(
-		corner.x + PAD * scale,
-		rowMiddle,
-		t("Cancel enemy channels"),
-		12,
-		colors.title,
-		MenuSDK.HudRegular
-	)
-	cancelSwitch.On = Settings.CancelChannels.value
-	cancelSwitch.Lit = overCancel()
-	cancelSwitch.Draw(
-		{
-			x: corner.x + (WIDTH - PAD - face) * scale,
-			y: rowMiddle - (MenuSDK.CHudSwitch.Height / 2) * scale,
-			w: face * scale,
-			h: MenuSDK.CHudSwitch.Height * scale
-		},
-		hrtime()
-	)
 }
 
 function switchLeft(): number {
@@ -526,21 +463,27 @@ function drawContent(origin: Vector2): void {
 	drawn = true
 	const card = MenuSDK.HudCard
 	const colors = MenuSDK.HudColors
+	const view = viewOf()
 	card.Frame(
 		new Rectangle(
 			new Vector2(origin.x, origin.y),
-			new Vector2(origin.x + WIDTH * scale, origin.y + height * scale)
+			new Vector2(origin.x + WIDTH * scale, origin.y + view * scale)
 		)
 	)
-	drawHeader()
+	const bodyBottom = view - FOOTER
 	for (let i = 0, end = bands.length; i < end; i++) {
 		const group = bands[i]
+		const top = Math.max(group.Y - scroll, HEADER)
+		const bottom = Math.min(group.Y + group.H - scroll, bodyBottom)
+		if (bottom <= top) {
+			continue
+		}
 		const mine = i === 0
 		card.Chip(
 			corner.x + 6 * scale,
-			corner.y + group.Y * scale,
+			corner.y + top * scale,
 			(WIDTH - 12) * scale,
-			group.H * scale,
+			(bottom - top) * scale,
 			8,
 			mine ? colors.accent : colors.sub,
 			MenuSDK.hudAlpha(mine ? (picked === undefined ? 14 : 34) : 8),
@@ -548,9 +491,12 @@ function drawContent(origin: Vector2): void {
 		)
 	}
 	for (const line of labels) {
+		if (!rowVisible(line.Y, LABEL)) {
+			continue
+		}
 		MenuSDK.HudText.Center(
 			corner.x,
-			corner.y + (line.Y + LABEL / 2) * scale,
+			corner.y + (shownY(line.Y) + LABEL / 2) * scale,
 			WIDTH * scale,
 			t(line.Text),
 			line.Heading ? 12 : 11,
@@ -560,18 +506,40 @@ function drawContent(origin: Vector2): void {
 	}
 	const hovered = panel.HandlesInput() ? tileUnderCursor() : undefined
 	for (const tile of tiles) {
-		if (!(dragging && tile === grabbed)) {
-			drawTile(
-				tile,
-				corner.x + tile.X * scale,
-				corner.y + tile.Y * scale,
-				tile === hovered
-			)
+		if (dragging && tile === grabbed) {
+			continue
 		}
+		if (!rowVisible(tile.Y, tile.H)) {
+			continue
+		}
+		drawTile(
+			tile,
+			corner.x + tile.X * scale,
+			corner.y + shownY(tile.Y) * scale,
+			tile === hovered
+		)
+	}
+	drawHeader()
+	const span = height - FOOTER - HEADER
+	const room = bodyBottom - HEADER
+	if (span > room + 1) {
+		const thumb = Math.max(18, (room / span) * room)
+		const travel = room - thumb
+		const thumbY = HEADER + (scroll / (span - room)) * travel
+		card.Chip(
+			corner.x + (WIDTH - 6) * scale,
+			corner.y + thumbY * scale,
+			3 * scale,
+			thumb * scale,
+			2,
+			colors.accent,
+			0,
+			MenuSDK.hudAlpha(160)
+		)
 	}
 	MenuSDK.HudText.Center(
 		corner.x,
-		corner.y + (height - FOOTER / 2 - 2) * scale,
+		corner.y + (view - FOOTER / 2 - 2) * scale,
 		WIDTH * scale,
 		t(hint(hovered)),
 		10.5,
@@ -591,6 +559,7 @@ function show(on: boolean): void {
 	opened = on
 	picked = undefined
 	release()
+	scroll = 0
 	if (on) {
 		builtAt = -Infinity
 		panel.Focus()
@@ -617,9 +586,6 @@ function clickTile(tile: ITile): void {
 		case ETile.Hero:
 		case ETile.Threat:
 			SetThreats(tile.Names, !isOn(tile))
-			break
-		case ETile.Ally:
-			SetAlly(tile.Name, !IsAllySaved(tile.Name))
 			break
 	}
 }
@@ -662,12 +628,6 @@ function press(key: VMouseKeys): boolean {
 	}
 	if (hovers(switchLeft(), 0, MenuSDK.CHudSwitch.FaceWidth, HEADER)) {
 		MenuSDK.CHudSwitch.Take(() => (State.value = !State.value))
-		return false
-	}
-	if (overCancel()) {
-		MenuSDK.CHudSwitch.Take(
-			() => (Settings.CancelChannels.value = !Settings.CancelChannels.value)
-		)
 		return false
 	}
 	if (tile !== undefined) {
@@ -716,7 +676,16 @@ EventsSDK.on("Draw", () => {
 	) {
 		build()
 	}
-	panel.Draw(new Vector2(WIDTH * scale, height * scale), drawContent, HEADER * scale)
+	scroll = Math.min(scroll, maxScroll())
+	panel.Draw(new Vector2(WIDTH * scale, viewOf() * scale), drawContent, HEADER * scale)
+})
+
+EventsSDK.on("MouseWheel", up => {
+	if (!opened || !drawn || !panel.HandlesInput() || maxScroll() <= 0) {
+		return true
+	}
+	scroll = Math.min(maxScroll(), Math.max(0, scroll + (up ? -48 : 48)))
+	return false
 })
 
 Settings.WindowKey.ActivatesInMenu = true

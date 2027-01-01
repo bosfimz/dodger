@@ -45,6 +45,20 @@ function isKnown(name: string): boolean {
 	return AbilityData.GetAbilityByName(name) !== undefined
 }
 
+/** A cast the window can show. Hidden stays out unless a Shard or a Scepter grants it. */
+function listed(data: AbilityData): boolean {
+	if (
+		data.IsItem ||
+		SKIPPED.test(data.Name) ||
+		INTERNAL.test(data.Name) ||
+		data.HasBehavior(DOTA_ABILITY_BEHAVIOR.DOTA_ABILITY_BEHAVIOR_PASSIVE)
+	) {
+		return false
+	}
+	const hidden = data.HasBehavior(DOTA_ABILITY_BEHAVIOR.DOTA_ABILITY_BEHAVIOR_HIDDEN)
+	return !hidden || data.IsGrantedByShard || data.IsGrantedByScepter
+}
+
 function kitOf(heroName: string): readonly string[] {
 	const cached = kits.get(heroName)
 	if (cached !== undefined) {
@@ -53,26 +67,48 @@ function kitOf(heroName: string): readonly string[] {
 	if (AbilityData.globalStorage.size === 0) {
 		return []
 	}
-	const prefix = `${heroName.replace("npc_dota_hero_", "")}_`
 	const found: string[] = []
-	for (const [name, data] of AbilityData.globalStorage) {
-		if (
-			!name.startsWith(prefix) ||
-			data.IsItem ||
-			SKIPPED.test(name) ||
-			INTERNAL.test(name) ||
-			data.HasBehavior(DOTA_ABILITY_BEHAVIOR.DOTA_ABILITY_BEHAVIOR_PASSIVE) ||
-			data.HasBehavior(DOTA_ABILITY_BEHAVIOR.DOTA_ABILITY_BEHAVIOR_INNATE_UI)
-		) {
-			continue
+	const seen = new Set<string>()
+	function add(name: string): void {
+		if (name === "" || seen.has(name)) {
+			return
 		}
-		const hidden = data.HasBehavior(
-			DOTA_ABILITY_BEHAVIOR.DOTA_ABILITY_BEHAVIOR_HIDDEN
-		)
-		if (hidden && !data.IsGrantedByShard && !data.IsGrantedByScepter) {
-			continue
+		const data = AbilityData.GetAbilityByName(name)
+		if (data === undefined || !listed(data)) {
+			return
 		}
+		seen.add(name)
 		found.push(name)
+		const linked = data.LinkedAbility
+		if (linked !== "") {
+			add(linked)
+		}
+		const subs = data.SubAbilityNames
+		for (let i = 0; i < subs.length; i++) {
+			add(subs[i])
+		}
+	}
+	const unit = UnitData.GetUnitDataByName(heroName)
+	if (unit !== undefined) {
+		for (const name of unit.Abilities.keys()) {
+			add(name)
+		}
+		const facets = unit.Facets
+		for (let i = 0; i < facets.length; i++) {
+			const abilities = facets[i].Abilities
+			for (let j = 0; j < abilities.length; j++) {
+				add(abilities[j].AbilityName)
+			}
+		}
+	}
+	const prefix = `${heroName.replace("npc_dota_hero_", "")}_`
+	for (const name of AbilityData.globalStorage.keys()) {
+		if (name.startsWith(prefix)) {
+			add(name)
+		}
+	}
+	if (unit === undefined && UnitData.globalStorage.size === 0) {
+		return found
 	}
 	kits.set(heroName, found)
 	return found

@@ -22,12 +22,28 @@ export const State = Page.AddToggle("State", true)
 Page.HeaderControl = State
 Page.Gate = State
 
-function card(name: string, icon: string): Menu.Node {
-	const node = Page.AddNode(name, icon)
+function card(name: string, icon: string, tooltip?: string): Menu.Node {
+	const node = Page.AddNode(name, icon, tooltip)
 	node.SortNodes = false
 	return node
 }
 
+// Created first so the page lists them above General.
+const saves = card(
+	"Saves",
+	Menu.Icons.Heart,
+	"Lotus, Linken's and spell reflect on the allies you pick"
+)
+const channels = card(
+	"Cancel enemy channels",
+	ImageData.GetSpellTexture("crystal_maiden_freezing_field"),
+	"Stops Black Hole, Freezing Field, a TP, Solar Guardian and the other big channels with a stun, root, silence, hex or cyclone as soon as that cast reaches the caster"
+)
+const disable = card(
+	"Disabler",
+	ImageData.GetItemTexture("item_sheepstick"),
+	"Casts one stun, hex, silence, cyclone or root when an enemy hero starts a spell near you"
+)
 const general = card("General", Menu.Icons.Settings)
 const limits = card("What counts as danger", Menu.Icons.CircleAlert)
 const interrupts = card("What a dodge may interrupt", Menu.Icons.Ban)
@@ -38,7 +54,33 @@ const timing = card("Timing", Menu.Icons.Timer)
 
 /** Everything the player sets on the page; the tiles of the dodger's window are in `store.ts`. */
 export const Settings = {
-	UpdateTest: general.AddShortDescription("Git update test 2"),
+	OpenSaves: saves.AddButton("Open saves"),
+	SavesKey: saves.AddKeybind(
+		"Saves key",
+		"",
+		"Opens and closes the saves window",
+		0,
+		false,
+		true
+	),
+	CancelChannels: channels.AddToggle(
+		"Cancel enemy channels",
+		true,
+		"Stops Black Hole, Freezing Field, a TP, Solar Guardian and the other big channels with a stun, root, silence, hex or cyclone as soon as that cast reaches the caster"
+	),
+	CancelNote: channels.AddShortDescription(
+		"Black Hole, Freezing Field, a TP, Solar Guardian and the other big channels"
+	),
+	Disabler: disable.AddToggle(
+		"Disabler",
+		true,
+		"Casts one stun, hex, silence, cyclone or root when an enemy hero starts a spell near you"
+	),
+	JumpIn: disable.AddToggle(
+		"Answer a blink onto you",
+		true,
+		"When an enemy hero lands on you from far away, blinks away or casts a stun, hex, silence or root"
+	),
 	Presets: general.AddPresetSelector(
 		"Preset",
 		"Default",
@@ -147,16 +189,6 @@ export const Settings = {
 		0,
 		ImageData.GetSpellTexture("crystal_maiden_freezing_field")
 	),
-	JumpIn: interrupts.AddToggle(
-		"Answer a blink onto you",
-		true,
-		"When an enemy hero lands on you from far away, blinks away or casts a stun, hex, silence or root"
-	),
-	CancelChannels: interrupts.AddToggle(
-		"Cancel enemy channels",
-		true,
-		"Only a stun, silence, hex, cyclone, sleep or root. Bloodthorn and the other such items go first, then the second skill, then the fourth. Dream Coil, a TP and a blink are not used"
-	),
 	BreakCast: interrupts.AddToggle(
 		"Interrupt my casts",
 		true,
@@ -240,5 +272,10 @@ export const Settings = {
 
 /** Keeps the window's place on the screen and its size. */
 export const WindowPlace = new MenuSDK.OverlayMenu(general, 60, 160)
+/** The saves window, beside the dodger window so the two do not open on top of each other. */
+export const SavesPlace = new MenuSDK.OverlayMenu(saves, 400, 160)
+
+channels.HeaderControl = Settings.CancelChannels
+disable.HeaderControl = Settings.Disabler
 
 Settings.StateKey.OnPressed(() => (State.value = !State.value))
