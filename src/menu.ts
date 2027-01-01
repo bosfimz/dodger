@@ -38,7 +38,7 @@ const timing = card("Timing", Menu.Icons.Timer)
 
 /** Everything the player sets on the page; the tiles of the dodger's window are in `store.ts`. */
 export const Settings = {
-	UpdateTest: general.AddShortDescription("Git update test"),
+	UpdateTest: general.AddShortDescription("Git update test 2"),
 	Presets: general.AddPresetSelector(
 		"Preset",
 		"Default",
